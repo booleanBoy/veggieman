@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: veggieman-db
+    environment:
+      POSTGRES_DB: veggieman
+      POSTGRES_USER: veggieman_user
+      POSTGRES_PASSWORD: veggieman_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - veggieman-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U veggieman_user -d veggieman"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: veggieman-backend
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: veggieman
+      DB_USER: veggieman_user
+      DB_PASSWORD: veggieman_pass
+      TZ: Europe/Amsterdam
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - veggieman-network
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: veggieman-frontend
+    environment:
+      REACT_APP_API_URL: http://localhost:3001/api
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - veggieman-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  veggieman-network:
+    driver: bridge
